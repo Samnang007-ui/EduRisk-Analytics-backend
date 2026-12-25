@@ -1,9 +1,14 @@
 
-from fastapi import FastAPI
+# ==========================================
+# STEP 1: Import required libraries
+# ==========================================
 
-# ==================================
-# 1. Create FastAPI application
-# ==================================
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+# ==========================================
+# STEP 2: Create the FastAPI application
+# ==========================================
 
 app = FastAPI(
     title="EduRisk Analytics API",
@@ -11,10 +16,59 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# ==========================================
+# STEP 3: Create Pydantic request schema
+# ==========================================
 
-# ==================================
-# 2. Student data
-# ==================================
+# This class defines and validates the input data
+# received from the user in the POST request.
+
+class RiskCheckRequest(BaseModel):
+
+    # Student name cannot be empty
+    student_name: str = Field(
+        min_length=1,
+        description="Student full name"
+    )
+
+    # Course name cannot be empty
+    course: str = Field(
+        min_length=1,
+        description="Course name"
+    )
+
+    # Score must be between 0 and 100
+    score: int = Field(
+        ge=0,
+        le=100,
+        description="Student score from 0 to 100"
+    )
+
+    # Attendance must be between 0 and 100
+    attendance: int = Field(
+        ge=0,
+        le=100,
+        description="Attendance percentage from 0 to 100"
+    )
+
+    # Study hours cannot be negative
+    study_hours: int = Field(
+        ge=0,
+        description="Weekly study hours"
+    )
+
+    # Notes are optional
+    notes: str | None = Field(
+        default=None,
+        description="Optional note about the student"
+    )
+
+# ==========================================
+# STEP 4: Create sample student data
+# ==========================================
+
+# This list stores sample student information.
+# We use it for our GET endpoints.
 
 students = [
     {
@@ -64,34 +118,71 @@ students = [
     }
 ]
 
+# ==========================================
+# STEP 5: Home endpoint
+# ==========================================
 
-# ==================================
-# 3. Summary API
-# ==================================
+# This endpoint checks whether the API is running.
+
+@app.get("/")
+def home():
+    return {
+        "message": "EduRisk Analytics API is running",
+        "version": "Lab 09",
+        "status": "success",
+        "available_endpoints": [
+            "/students",
+            "/summary",
+            "/students/{student_id}",
+            "/courses/{course_name}",
+            "/filter-students",
+            "/risk-check",
+            "/docs"
+        ]
+    }
+
+# ==========================================
+# STEP 6: Get all students
+# ==========================================
+
+# This endpoint returns all student records.
+
+@app.get("/students")
+def get_students():
+    return {
+        "status": "success",
+        "count": len(students),
+        "students": students
+    }
+
+# ==========================================
+# STEP 7: Get student summary
+# ==========================================
+
+# This endpoint calculates the average score,
+# average attendance, and number of high-risk students.
 
 @app.get("/summary")
 def get_summary():
 
-    # Count total students
     total_students = len(students)
 
     # Calculate average score
     average_score = sum(
-        student["score"] for student in students
+        s["score"] for s in students
     ) / total_students
 
     # Calculate average attendance
     average_attendance = sum(
-        student["attendance"] for student in students
+        s["attendance"] for s in students
     ) / total_students
 
     # Count high-risk students
     high_risk_count = sum(
-        1 for student in students
-        if student["risk_level"] == "High Risk"
+        1 for s in students
+        if s["risk_level"] == "High Risk"
     )
 
-    # Return summary results
     return {
         "status": "success",
         "total_students": total_students,
@@ -100,44 +191,35 @@ def get_summary():
         "high_risk_students": high_risk_count
     }
 
+# ==========================================
+# STEP 8: Find student by ID
+# ==========================================
 
-# ==================================
-# 4. Get all students API
-# ==================================
-
-@app.get("/students")
-def get_students():
-
-    return {
-        "status": "success",
-        "count": len(students),
-        "students": students
-    }
-
-
-# ==================================
-# 5. Get student by ID API
-# ==================================
+# This endpoint searches for a student
+# using their student ID.
 
 @app.get("/students/{student_id}")
 def get_student_by_id(student_id: str):
 
     for student in students:
+
         if student["student_id"] == student_id:
             return {
                 "status": "success",
                 "student": student
             }
 
+    # Return an error if the student does not exist
     return {
         "status": "error",
         "message": "Student not found"
     }
 
+# ==========================================
+# STEP 9: Find students by course
+# ==========================================
 
-# ==================================
-# 6. Get students by course API
-# ==================================
+# This endpoint returns students from a specific course.
 
 @app.get("/courses/{course_name}")
 def get_students_by_course(course_name: str):
@@ -154,10 +236,13 @@ def get_students_by_course(course_name: str):
         "students": results
     }
 
+# ==========================================
+# STEP 10: Filter students
+# ==========================================
 
-# ==================================
-# 7. Filter students API
-# ==================================
+# This endpoint filters students by course,
+# risk level, or both.
+# Both query parameters are optional.
 
 @app.get("/filter-students")
 def filter_students(
@@ -165,16 +250,17 @@ def filter_students(
     risk_level: str | None = None
 ):
 
+    # Start with all students
     results = students
 
-    # Filter by course
+    # Filter by course if provided
     if course:
         results = [
             student for student in results
             if student["course"].lower() == course.lower()
         ]
 
-    # Filter by risk level
+    # Filter by risk level if provided
     if risk_level:
         results = [
             student for student in results
@@ -191,25 +277,58 @@ def filter_students(
         "students": results
     }
 
+# ==========================================
+# STEP 11: POST risk-check endpoint
+# ==========================================
 
+# This endpoint receives student information
+# and determines the student's risk level.
+#
+# The risk rules are:
+# High Risk: score < 60 OR attendance < 70
+# Medium Risk: score < 75 OR attendance < 80
+# Low Risk: otherwise
 
-# ==================================
-# 8. Home API
-# ==================================
+@app.post("/risk-check")
+def risk_check(data: RiskCheckRequest):
 
-@app.get("/")
-def home():
+    # Check whether the student is at high risk
+    if data.score < 60 or data.attendance < 70:
 
+        risk_level = "High Risk"
+
+        message = "Student needs urgent academic support."
+
+        recommendation = "Schedule advising and review attendance."
+
+    # Check whether the student is at medium risk
+    elif data.score < 75 or data.attendance < 80:
+
+        risk_level = "Medium Risk"
+
+        message = "Student may need additional monitoring."
+
+        recommendation = "Encourage study planning and follow-up."
+
+    # Otherwise, the student is at low risk
+    else:
+
+        risk_level = "Low Risk"
+
+        message = "Student appears on track."
+
+        recommendation = "Continue regular monitoring."
+
+    # Return the student's information and risk result
     return {
-        "message": "EduRisk Analytics API is running",
-        "version": "Lab 08",
         "status": "success",
-        "available_endpoints": [
-            "/students",
-            "/summary",
-            "/students/{student_id}",
-            "/courses/{course_name}",
-            "/filter-students",
-            "/docs"
-        ]
+        "student_name": data.student_name,
+        "course": data.course,
+        "score": data.score,
+        "attendance": data.attendance,
+        "study_hours": data.study_hours,
+        "risk_level": risk_level,
+        "message": message,
+        "recommendation": recommendation,
+        "notes": data.notes
     }
