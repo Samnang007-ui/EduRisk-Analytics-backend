@@ -54,3 +54,11 @@ http://127.0.0.1:8000/docs
 ```
 
 ## Expected Result
+
+# Lab 10 
+- Technologies: FastAPI, SQLite, SQLAlchemy, Pydantic.
+- Installation instructions.
+- How to run the application.
+- Swagger documentation URL.
+- Database description.
+- API endpoints.
